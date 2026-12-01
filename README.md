@@ -14,3 +14,15 @@ Agents that read `AGENTS.md` or the Agent Skills layout pick the file up when th
 
 - `.agents/skills/bumble/SKILL.md` is the shared copy
 - `.cursor/skills/bumble` and `.claude/skills/bumble` point at that same directory
+
+## Visit script
+
+`/.agents/skills/bumble/scripts/warm.py` runs one visit on a named device. The account is already signed in. Pass the team's MCP server and the device. The token stays in the MCP config.
+
+```bash
+python3 .agents/skills/bumble/scripts/warm.py \
+  --mcp ~/.cursor/mcp.json \
+  --server <mcp-server-name> \
+  --device "<device name or id>" \
+  --looks <this visit's share>
+```

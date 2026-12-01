@@ -16,6 +16,22 @@ Speak the user's language. One start is one day on one named device. Taps, the k
 
 This skill does not create a device, start a stopped device, stop a device, install Bumble, sign in, pass verification, pay, or send a message.
 
+## Script
+
+`scripts/warm.py`, next to this file, is the visit. Run it for the looks. It opens a session on the named device, studies each profile, and votes. The same script is used on every account: pass that account's device and that team's MCP server. It does not start the device, install Bumble, log in, pay, or send a message, and it does not wait out the day. The agent still owns the window, the pauses between visits, and the report.
+
+```bash
+python3 scripts/warm.py \
+  --mcp ~/.cursor/mcp.json \
+  --server <mcp-server-name> \
+  --device "<device name or id>" \
+  --looks <this visit's share>
+```
+
+`--server` is a key under `mcpServers` in that file. The token stays there. Do not pass a token on the command line and do not commit one. The device must already be running. `--looks` is this visit's share, or the count the person just named.
+
+The script prints one line per look, without a profile name, and a final JSON object: looks, likes, dislikes, visits. A hard stop prints the reason and the same four counts.
+
 ## Before the day
 
 Read `.repeat-memory/memory.jsonl` when it exists. Use a record only for this kind of work. Follow the latest one that worked. A failed record only says not to do it that way. Do not follow a path that broke a stop rule below. The first day has no memory.
