@@ -34,6 +34,12 @@ python3 scripts/warm.py \
 
 The script prints one line per look, without a profile name, and a final JSON object: looks, likes, dislikes, visits. A hard stop prints the reason and the same four counts.
 
+The MCP server named with `--server` has to list this device. When it does not, the script stops and asks for that access. Ask the person for MCP access to this device and wait. Do not pick another device.
+
+The first visit passes 15 to 20 as `--looks`. The script then checks the Liked You icon for a red badge. When the badge is missing it closes Bumble, opens it again, and checks the icon and the Liked You tab. When nobody is there it stops with `no likes`. Tell the person that there are no likes. Later visits pass `--no-liked-check`.
+
+A sheet **Let's get verified** that has a close control is closed, and the visit continues. A screen that asks the person to stand in a pose, or for a live photo, stops the day.
+
 ## Before the day
 
 Read `.repeat-memory/memory.jsonl` when it exists. Use a record only for this kind of work. Follow the latest one that worked. A failed record only says not to do it that way. Do not follow a path that broke a stop rule below. The first day has no memory.
@@ -57,7 +63,7 @@ Read the device clock with a shell that only reads. Do not set the clock.
 
 ## Window
 
-The first visit starts as soon as preparation has the People tab on screen. The clock does not hold that visit. It looks through 15 to 20 profiles, then checks the Liked You icon for a red badge. When the badge is missing, close Bumble, open it again, and check the icon and the Liked You tab. When nobody has liked the account, tell the person, close Bumble, and stop the day. Visits after that first one follow the window below.
+The first visit starts as soon as preparation has the People tab on screen. The clock does not hold that visit. It looks through 15 to 20 profiles. `warm.py` then checks the Liked You icon for a red badge, reopens Bumble once when the badge is missing, and stops with `no likes` when nobody is there. Tell the person, and stop the day. Visits after that first one pass `--no-liked-check` and follow the window below.
 
 Before 10:00, a later visit waits on the home screen. Bumble stays closed.
 
@@ -97,7 +103,7 @@ Stop the day and name the reason when the screen shows any of these:
 
 - the account is logged out
 - the account is banned
-- Bumble asks for verification
+- Bumble asks the person to stand in a pose, or for a live photo
 - Bumble asks for payment
 
 Likes cannot be performed. Do not log in, pass verification, or pay. Do not carry leftover looks.

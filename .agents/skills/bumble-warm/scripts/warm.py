@@ -19,6 +19,7 @@ Coordinates below are for a 1440x3120 display and are scaled to `wm size`.
 """
 
 import argparse
+import base64
 import json
 import random
 import re
@@ -26,6 +27,22 @@ import subprocess
 import sys
 import time
 from xml.etree import ElementTree as ET
+
+POSE = (
+    "strike a pose",
+    "copy this pose",
+    "copy the pose",
+    "hold still",
+    "match this pose",
+    "take a live photo",
+    "live photo of you",
+)
+OFFER = ("let's get verified", "lets get verified", "verified members")
+ASK_MCP = (
+    "Ask the person for MCP access to this device. "
+    "The script cannot run until that MCP server lists it. "
+    "Do not pick another device."
+)
 
 REF_W, REF_H = 1440, 3120
 
@@ -80,8 +97,8 @@ class Visit:
             raise RuntimeError(message[:300])
         return json.loads(obj["result"]["content"][0]["text"])
 
-    def shell(self, cmd):
-        return self.call("adb.shell", {"session_id": self.sid, "command": cmd, "timeout_ms": 8000})
+    def shell(self, cmd, timeout_ms=8000):
+        return self.call("adb.shell", {"session_id": self.sid, "command": cmd, "timeout_ms": timeout_ms})
 
     def tree(self):
         return ET.fromstring(self.call("ui.get_uiautomator_xml", {"session_id": self.sid})["xml"])
@@ -118,6 +135,8 @@ class Visit:
         extras = []
         people_tab = None
         bumble = None
+        card = None
+        liked = None
         header = ""
         for node in self.tree().iter("node"):
             bounds = node.attrib.get("bounds", "")
@@ -149,8 +168,12 @@ class Visit:
                     extras.append((x1, y1, x2, y2, desc))
             if low == "people" and y1 > self.height * 0.8 and people_tab is None:
                 people_tab = ((x1 + x2) // 2, (y1 + y2) // 2)
-            if low == "bumble" and bumble is None and y1 < self.height * 0.5:
-                bumble = ((x1 + x2) // 2, (y1 + y2) // 2)
+            if low == "liked you" and y1 > self.height * 0.75 and liked is None:
+                liked = (x1, y1, x2, y2)
+            if low == "bumble" and bumble is None and (y2 - y1) < 700 and y1 < self.height * 0.7:
+                bumble = (x1, y1, x2, y2)
+            if card is None and "bumble" in low and (y2 - y1) > self.height * 0.45:
+                card = (x1, y1, x2, y2)
             if low in ("people", "discover", "liked you", "chats", "profile") and y1 < self.height * 0.15 and not header:
                 header = low
         person = ""
@@ -162,20 +185,30 @@ class Visit:
         if not person and name:
             person = name.split(",")[0].strip()
         blob = " | ".join(labels).lower()
+        pose = any(s in blob for s in POSE)
+        offer = any(s in blob for s in OFFER) and (close or dismiss) and not pose
         if "what a match" in blob or "make your move" in blob:
             kind = "match"
         elif "fullscreen photo" in blob or "double tap to dismiss" in blob:
             kind = "photo"
-        elif any(s in blob for s in ("verify your", "verification", "banned", "suspended", "log in", "sign in", "add a card", "payment method")):
+        elif pose or any(s in blob for s in ("verify your", "verification", "banned", "suspended", "log in", "sign in", "add a card", "payment method")):
             kind = "hard"
+        elif offer:
+            kind = "offer"
         elif photo or header == "people":
             kind = "feed"
+        elif header == "liked you":
+            kind = "liked"
         else:
             kind = "other"
+        reason = ""
+        if kind == "hard":
+            reason = "a pose check is on screen" if pose else hard_reason(blob)
         return {
             "kind": kind, "person": person, "close": close, "dismiss": dismiss,
             "extras": extras, "people_tab": people_tab, "bumble": bumble,
-            "reason": hard_reason(blob) if kind == "hard" else "",
+            "card": card, "liked": liked, "labels": labels, "blob": blob,
+            "reason": reason,
         }
 
     def tap(self, x, y):
@@ -314,18 +347,30 @@ class Visit:
                 return style
         raise RuntimeError("no new flick")
 
+    def glyph(self, box):
+        x1, y1, x2, y2 = box
+        return (x1 + x2) // 2, y1 + int((y2 - y1) * 0.40)
+
+    def dismiss_offer(self, state):
+        if state.get("kind") != "offer":
+            return state
+        print("close verify offer", flush=True)
+        self.close_sheet(state)
+        return self.read()
+
     def ensure_feed(self, state):
+        state = self.dismiss_offer(state)
         if state["kind"] == "feed":
             return state
         if state["kind"] in ("match", "photo"):
             self.close_sheet(state)
-            return self.read()
+            return self.dismiss_offer(self.read())
         if self.recovered:
             return state
         self.recovered = True
         print("recover", state["kind"], flush=True)
         if state["bumble"]:
-            self.tap(*state["bumble"])
+            self.tap(*self.glyph(state["bumble"]))
             time.sleep(1.4)
             state = self.read()
             if state["kind"] == "feed":
@@ -336,12 +381,128 @@ class Visit:
             x, y = self.px(720, 2850)
             self.tap(x, y)
         time.sleep(1.0)
-        return self.read()
+        return self.dismiss_offer(self.read())
+
+    def red_badge(self, box):
+        try:
+            self.shell("screencap /data/local/tmp/badge.raw", timeout_ms=40000)
+            header = (self.shell("od -An -tu4 -N12 /data/local/tmp/badge.raw").get("output") or "")
+            nums = [int(part) for part in header.split()]
+            if len(nums) < 2:
+                return -1
+            width = nums[0]
+            if not box:
+                box = (int(width * 0.62), int(self.height * 0.86), int(width * 0.80), int(self.height * 0.95))
+            x1, y1, x2, y2 = box
+            x1, y1 = max(0, x1 - 8), max(0, y1 - 8)
+            x2 = min(width - 1, x2 + 8)
+            y2 = min(self.height - 1, y2 + 8)
+            row = width * 4
+            start = 12 + y1 * row
+            count = max(row, (y2 - y1) * row)
+            raw = self.shell(
+                f"dd if=/data/local/tmp/badge.raw bs=1 skip={start} count={count} status=none | base64",
+                timeout_ms=40000,
+            )
+            blob = "".join((raw.get("output") or "").split())
+            buf = base64.b64decode(blob)
+        except Exception as exc:
+            print("badge pixels unavailable", type(exc).__name__, flush=True)
+            return -1
+        if len(buf) < row:
+            return -1
+        return count_reds(buf, width, x1, x2)
+
+    def close_bumble(self):
+        self.tap(*self.px(self.rng.randint(1120, 1300), self.rng.randint(2994, 3064)))
+        time.sleep(1.1)
+        state = self.read()
+        card = state.get("card")
+        if card:
+            x1, y1, x2, y2 = card
+            sx = (x1 + x2) // 2 + self.rng.randint(-40, 40)
+            sy = y1 + (y2 - y1) // 2
+            dur = self.rng.randint(160, 210)
+            self.shell(
+                f"input swipe {sx} {sy} {sx + self.rng.randint(-15, 15)} {max(160, sy - 1400)} {dur}"
+            )
+            time.sleep(0.8)
+        self.tap(*self.px(self.rng.randint(680, 800), self.rng.randint(2998, 3064)))
+        time.sleep(0.9)
+
+    def open_bumble(self):
+        state = self.read()
+        if not state.get("bumble"):
+            return state
+        self.tap(*self.glyph(state["bumble"]))
+        time.sleep(1.4)
+        return self.dismiss_offer(self.read())
+
+    def likes_present(self, state, reds):
+        if reds >= 8:
+            return True
+        if not state.get("liked"):
+            return False
+        x1, y1, x2, y2 = state["liked"]
+        self.tap((x1 + x2) // 2, (y1 + y2) // 2)
+        time.sleep(1.4)
+        tab = self.read()
+        blob = tab.get("blob") or ""
+        if any(s in blob for s in ("no one", "no likes yet", "check back later", "when someone likes")):
+            print("EMPTY_TAB", flush=True)
+            return False
+        names = [lab for lab in tab.get("labels") or [] if re.search(r", \d+$", lab)]
+        print("LIKED_TAB", tab["kind"], "people", len(names), flush=True)
+        return bool(names)
+
+    def check_likes(self):
+        state = self.dismiss_offer(self.read())
+        if state["kind"] != "feed" and state.get("people_tab"):
+            self.tap(*state["people_tab"])
+            time.sleep(1.0)
+            state = self.read()
+        reds = self.red_badge(state.get("liked"))
+        print("BADGE", reds, flush=True)
+        if reds >= 8:
+            self.close_bumble()
+            return True
+        print("reopen", flush=True)
+        self.close_bumble()
+        time.sleep(1.2)
+        state = self.dismiss_offer(self.open_bumble())
+        time.sleep(1.4)
+        reds = self.red_badge(state.get("liked"))
+        print("BADGE2", reds, flush=True)
+        if self.likes_present(state, reds):
+            self.close_bumble()
+            return True
+        self.close_bumble()
+        print("NO_LIKES", flush=True)
+        return False
+
+
+def count_reds(buf, width, x1, x2, step=2):
+    reds = 0
+    row = width * 4
+    rows = len(buf) // row if row else 0
+    for y in range(0, rows, step):
+        for x in range(x1, x2, step):
+            i = y * row + x * 4
+            if i + 2 >= len(buf):
+                continue
+            r, g, b = buf[i], buf[i + 1], buf[i + 2]
+            if r > 175 and g < 95 and b < 110 and r > g + 70:
+                reds += 1
+    return reds
 
 
 def hard_reason(blob):
+    cleaned = blob
+    for phrase in OFFER:
+        cleaned = cleaned.replace(phrase, " ")
     for label, needle in (
-        ("verification", "verif"),
+        ("verification", "verification"),
+        ("verification", "verify your"),
         ("banned", "banned"),
         ("banned", "suspended"),
         ("logged out", "log in"),
@@ -349,7 +510,7 @@ def hard_reason(blob):
         ("payment", "payment"),
         ("payment", "add a card"),
     ):
-        if needle in blob:
+        if needle in cleaned:
             return label
     return "likes cannot be performed"
 
@@ -359,6 +520,8 @@ def find_device(visit, query):
     items = data.get("devices") or data.get("items") or data
     if isinstance(items, dict):
         items = items.get("devices") or items.get("items") or []
+    if not isinstance(items, list):
+        raise SystemExit(ASK_MCP)
     query_l = query.lower()
     hits = []
     for device in items:
@@ -369,8 +532,7 @@ def find_device(visit, query):
         if query_l == did.lower() or query_l in name.lower():
             hits.append(device)
     if len(hits) != 1:
-        names = [d.get("name") or d.get("id") for d in hits]
-        raise SystemExit(f"device match {len(hits)}: {names}")
+        raise SystemExit(f"{ASK_MCP} device match {len(hits)}")
     device = hits[0]
     if device.get("status") != "running":
         raise SystemExit("likes cannot be performed because the device is not running")
@@ -395,10 +557,13 @@ def like_slots(n, rng):
     return set(picks)
 
 
-def report(looks, likes, dislikes, visits, reason=""):
+def report(looks, likes, dislikes, visits, reason="", **extra):
     payload = {"looks": looks, "likes": likes, "dislikes": dislikes, "visits": visits}
     if reason:
         payload["reason"] = reason
+    for key, value in extra.items():
+        if value is not None:
+            payload[key] = value
     print(json.dumps(payload), flush=True)
 
 
@@ -408,6 +573,7 @@ def main():
     parser.add_argument("--server", required=True, help="mcpServers key for this team")
     parser.add_argument("--device", required=True, help="device name or id")
     parser.add_argument("--looks", type=int, required=True, help="how many profiles this visit studies")
+    parser.add_argument("--no-liked-check", action="store_true", help="later visit: do not stop the day on Liked You")
     args = parser.parse_args()
     if args.looks < 1:
         raise SystemExit("--looks must be at least 1")
@@ -415,7 +581,10 @@ def main():
     url, token = load_server(args.mcp, args.server)
     rng = random.SystemRandom()
     visit = Visit(url, token, rng)
-    device_id = find_device(visit, args.device)
+    try:
+        device_id = find_device(visit, args.device)
+    except RuntimeError as exc:
+        raise SystemExit(f"{ASK_MCP} {exc}")
     visit.open_session(device_id)
 
     likes_at = like_slots(args.looks, rng)
@@ -451,7 +620,7 @@ def main():
             report(looks, likes, dislikes, 1, "the profile name is not on screen")
             return 2
         print(f"study {i + 1} {'like' if want_like else 'dislike'}", flush=True)
-        after = visit.study(want_like)
+        after = visit.dismiss_offer(visit.study(want_like))
         if after["kind"] == "hard":
             print("HARD", after["reason"], flush=True)
             report(looks, likes, dislikes, 1, after["reason"])
@@ -463,7 +632,7 @@ def main():
         for attempt, style in enumerate(order):
             visit.flick(direction, style)
             time.sleep(1.15)
-            now = visit.read()
+            now = visit.dismiss_offer(visit.read())
             if now["kind"] == "hard":
                 print("HARD", now["reason"], flush=True)
                 report(looks, likes, dislikes, 1, now["reason"])
@@ -495,6 +664,14 @@ def main():
             report(looks, likes, dislikes, 1, "the flick did not change the profile")
             return 2
         time.sleep(rng.uniform(0.8, 1.6))
+
+    if 15 <= args.looks <= 20 and not args.no_liked_check:
+        badge = visit.check_likes()
+        if not badge:
+            report(looks, likes, dislikes, 1, "no likes", badge=False)
+            return 2
+        report(looks, likes, dislikes, 1, badge=True)
+        return 0
 
     report(looks, likes, dislikes, 1)
     return 0
