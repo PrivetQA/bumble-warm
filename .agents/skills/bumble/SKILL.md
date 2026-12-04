@@ -1,20 +1,24 @@
 ---
 name: bumble
 description: >-
-  Warm a signed-in Bumble account on one named Telephort device for a day:
-  several visits on the People tab. Study each profile by scrolling and
-  opening a further photo, then a fast right swipe to like or a fast left
-  swipe to dislike, dislikes in the majority. Use when the user asks to open
-  Bumble, warm or прогреть an account, or like and dislike profiles on a
-  device. Does not create, start, install, log in, pay, or message.
+  Register a Bumble account on one Telephort device: the create-account
+  screens, the profile, and the photos. After the People tab is on screen,
+  warm that account for a day. Use when the user asks to register, sign up,
+  or fill a Bumble account, or to open Bumble, warm or прогреть an account,
+  or like and dislike profiles. Does not create the device, sign into Play,
+  install Bumble, pay, or send a message.
 compatibility: Any agent with the Telephort MCP session tools and the device-hand skill.
 ---
 
-# Bumble
+# Bumble registration
 
-Speak the user's language. One start is one day on one named device. Taps, the keyboard, and leaving the app follow the device-hand skill. The People scroll and the vote are the fast physical strokes in this skill: the device-hand stroke and `action.scroll` did not change the card. Bumble is an attended app: open it by tapping its icon. Do not open it with `action_launch_app` or a shell start.
+This skill is the registration. Speak the user's language. One registration is the screens in `registration.md`, from **Create an account** through the filled profile and the photos, until the People tab is on screen. The day in the sections below is the warming that starts when that tab is on screen. It is not a second skill.
 
-This skill does not create a device, start a stopped device, stop a device, install Bumble, sign in, pass verification, pay, or send a message.
+Taps, the keyboard, and leaving the app follow the device-hand skill. The People scroll and the vote are the fast physical strokes in this skill: the device-hand stroke and `action.scroll` did not change the card. Bumble is an attended app: open it by tapping its icon. Do not open it with `action_launch_app` or a shell start.
+
+This skill does not create a device, start a stopped device, stop a device, install Bumble, sign into Play, pass verification, pay, or send a message. Those stages belong to the full-flow script and to the telephort-device, play-store, and app-puzzle skills.
+
+`registration.md` next to this file is the registration. `scripts/prepare.py` prints one account's random plan and does not touch a device. Run it once at the start of the profile screens and keep that plan. The visit below starts when the People tab is on screen.
 
 ## Script
 
@@ -55,7 +59,9 @@ Read the device clock with a shell that only reads. Do not set the clock.
 
 ## Window
 
-Before 10:00, wait on the home screen. Bumble stays closed.
+The first visit starts as soon as preparation has the People tab on screen. The clock does not hold that visit. It looks through 15 to 20 profiles, then checks the Liked You icon for a red badge. When the badge is missing, close Bumble, open it again, and check the icon and the Liked You tab. When nobody has liked the account, tell the person, close Bumble, and stop the day. Visits after that first one follow the window below.
+
+Before 10:00, a later visit waits on the home screen. Bumble stays closed.
 
 A visit whose planned start is still ahead, and before 22:00, runs at that time.
 
