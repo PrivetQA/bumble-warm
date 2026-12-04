@@ -1,24 +1,22 @@
 ---
-name: bumble
+name: bumble-warm
 description: >-
-  Register a Bumble account on one Telephort device: the create-account
-  screens, the profile, and the photos. After the People tab is on screen,
-  warm that account for a day. Use when the user asks to register, sign up,
-  or fill a Bumble account, or to open Bumble, warm or прогреть an account,
-  or like and dislike profiles. Does not create the device, sign into Play,
-  install Bumble, pay, or send a message.
+  Warm a signed-in Bumble account on one named Telephort device for a day:
+  several visits on the People tab. Study each profile, then a fast right
+  swipe to like or a fast left swipe to dislike, dislikes in the majority.
+  Use when the user asks to open Bumble, warm or прогреть an account, or
+  like and dislike profiles. Does not create a device, install Bumble,
+  register, pay, or send a message. Registration is the bumble-signup skill.
 compatibility: Any agent with the Telephort MCP session tools and the device-hand skill.
 ---
 
-# Bumble registration
+# Bumble warm
 
-This skill is the registration. Speak the user's language. One registration is the screens in `registration.md`, from **Create an account** through the filled profile and the photos, until the People tab is on screen. The day in the sections below is the warming that starts when that tab is on screen. It is not a second skill.
+This skill is the warming, the прогрев. Speak the user's language. One start is one day on one named device. Registration and the profile are the bumble-signup skill, not this one.
 
 Taps, the keyboard, and leaving the app follow the device-hand skill. The People scroll and the vote are the fast physical strokes in this skill: the device-hand stroke and `action.scroll` did not change the card. Bumble is an attended app: open it by tapping its icon. Do not open it with `action_launch_app` or a shell start.
 
-This skill does not create a device, start a stopped device, stop a device, install Bumble, sign into Play, pass verification, pay, or send a message. Those stages belong to the full-flow script and to the telephort-device, play-store, and app-puzzle skills.
-
-`registration.md` next to this file is the registration. `scripts/prepare.py` prints one account's random plan and does not touch a device. Run it once at the start of the profile screens and keep that plan. The visit below starts when the People tab is on screen.
+This skill does not create a device, start a stopped device, stop a device, install Bumble, register, sign in, pass verification, pay, or send a message.
 
 ## Script
 
