@@ -20,7 +20,7 @@ This skill does not create a device, start a stopped device, stop a device, inst
 
 ## Script
 
-`scripts/warm.py`, next to this file, is the visit. Run it for the looks. It opens a session on the named device, studies each profile, and votes. The same script is used on every account: pass that account's device and that team's MCP server. It does not start the device, install Bumble, log in, pay, or send a message, and it does not wait out the day. The agent still owns the window, the pauses between visits, and the report.
+`scripts/warm.py`, next to this file, is the visit. Run it for the looks. It opens a session on the named device, studies each profile, and votes. The same script is used on every account: pass that account's device and that team's MCP server. It does not start the device, install Bumble, log in, pay, or send a message, and it does not wait out the day. The agent still owns the pauses between visits, and the report.
 
 ```bash
 python3 scripts/warm.py \
@@ -57,33 +57,27 @@ Draw the plan once and keep it for the day:
 - Split the look total into that many shares. Each share is at least 1. The shares are not all equal.
 - A like share of the look total from 15% to 40%, so dislikes stay the majority. Place those likes on different looks. Do not place them on a fixed step.
 - Give each visit its own share of looks, and the likes that were placed on those looks. A visit may have no likes.
-- Place visit starts across the window, about 10:00–22:00 on the device clock, with unequal gaps. Every planned start is before 22:00.
-
-Read the device clock with a shell that only reads. Do not set the clock.
+- One launch is one visit. Nothing starts a visit by the clock.
 
 ## Window
 
-The first visit starts as soon as preparation has the People tab on screen. The clock does not hold that visit. It looks through 15 to 20 profiles. `warm.py` then checks the Liked You icon for a red badge, reopens Bumble once when the badge is missing, and stops with `no likes` when nobody is there. Tell the person, and stop the day. Visits after that first one pass `--no-liked-check` and follow the window below.
+A visit runs when this skill is launched. No hour starts it, not in the morning and not after 22:00.
 
-Before 10:00, a later visit waits on the home screen. Bumble stays closed.
+The first launch looks through 15 to 20 profiles. `warm.py` then checks the Liked You icon for a red badge, reopens Bumble once when the badge is missing, and stops with `no likes` when nobody is there. Tell the person, and stop the day.
 
-A visit whose planned start is still ahead, and before 22:00, runs at that time.
+A later launch of the same account passes `--no-liked-check` and runs the next share at once.
 
-When the day starts inside the window, a visit whose planned start has already passed does not run. Its looks are a remainder. They are not moved onto a visit that still fits.
-
-If the clock is before 22:00 and every remaining start has already passed, run one share now: the next share that was not a remainder. After 22:00 a new visit does not start.
-
-A visit that has started finishes its share even after 22:00. Then close Bumble and stay on the home screen.
+A visit that has started finishes its share. Then close Bumble and stay on the home screen.
 
 ## Pause
 
-Between visits, and while waiting for the window, Bumble is closed and the hand is on the home screen.
+Between visits, Bumble is closed and the hand is on the home screen.
 
 Close it with the hand. Leave the app, open Recents, swipe the Bumble card away, and land on the home screen. Do not leave Bumble open. Do not force-stop it from the shell.
 
 The next visit starts by tapping the Bumble icon.
 
-During a pause, do not poll the screen in a tight loop. Wait, then read the clock.
+During a pause, do not poll the screen in a tight loop.
 
 ## Visit
 
@@ -112,6 +106,8 @@ Likes cannot be performed. Do not log in, pass verification, or pay. Do not carr
 
 When a like or a dislike cannot be made and the screen is not a hard stop, make one pass back to the People tab. Leave that screen, move through Bumble, and open Bumble once more if it is not in front. Do not change filters, the account profile, its photos, its bio, or Bumble settings. Discover is not the feed.
 
+A screen that says there has been a little glitch and asks to restart the app is that one pass. A stroke inside the glitch page does not leave the app. Open Recents, swipe the Bumble card away, land on the home screen, and open Bumble from its icon. Do not force-stop it. If that open asks for a pose or a live photo, stop the day.
+
 If the feed is back, the visit goes on. If the pass ends and the feed is still absent, stop the day and name that screen. Likes cannot be performed.
 
 A second pass is a broken stop rule.
@@ -119,6 +115,8 @@ A second pass is a broken stop rule.
 ### Sheets
 
 A match sheet, including a prompt to write, is closed. The hand returns to the feed. Send no message.
+
+A sheet titled **Not interested?** is closed with **NOT INTERESTED**. **CANCEL** stays untouched. A sheet titled **Interested?** is closed with **YES**. **CANCEL** stays untouched. Check **Not interested** first, because that phrase contains **interested**.
 
 A sheet for a superswipe, a rose, a compliment, an undo, or a boost is closed. The hand returns to the profile or the feed. Do not use those controls.
 
@@ -145,7 +143,7 @@ A slower stroke does not vote. A slow drag opens the fullscreen photo or does no
 
 When the person names a count for the run already open, that count replaces the day's 30–60 total. It is one visit of that many looks. Still study each profile. Still keep dislikes in the majority, with the like share about 15–40%, and do not place the likes on a fixed step. If the MCP session is unknown, open a new session on the named device. Do not start the device.
 
-If the feed is still on screen and this visit stops with looks left in its share, those looks move onto a later visit that still fits in the window. They do not pile onto the visit already underway. A hard stop carries nothing.
+If the feed is still on screen and this visit stops with looks left in its share, those looks move onto a later launch. They do not pile onto the visit already underway. A hard stop carries nothing.
 
 After the share is done, close Bumble and return to the pause.
 
@@ -153,7 +151,7 @@ After the share is done, close Bumble and return to the pause.
 
 When the day ends, write four counts in the user's language: looks, likes, dislikes, and visits. Do not name profiles. Do not describe photos.
 
-Also name the reason when likes cannot be performed, or when the window closed with a remainder. On a remainder, include how many looks remain.
+Also name the reason when likes cannot be performed, or when a launch stops with looks left. On a remainder, include how many looks remain.
 
 ## After the day
 
@@ -172,8 +170,8 @@ A fix for a step this skill missed is a skill change. Propose it and wait. The s
 - Do not decide before the look: several scrolls, pauses, and a further photo when one is there.
 - Do not vote with a slow drag or with `action.scroll`.
 - Do not reuse one flick.
-- Do not start a visit after about 22:00.
-- Do not open Bumble while waiting for the window.
+- Do not start a visit from the clock. A visit starts when this skill is launched.
+- Do not leave Bumble open between launches.
 - Do not make a second recovery pass.
 - Do not move a remainder onto the visit that still fits.
 - Inside Bumble, taps and leaving the app follow the hand. The People scroll and the vote are the fast physical strokes above.

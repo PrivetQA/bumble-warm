@@ -83,6 +83,7 @@ class Visit:
                 "-H", f"Authorization: {self.token}",
                 "-H", "Content-Type: application/json",
                 "-H", "Accept: application/json, text/event-stream",
+                "-H", "MCP-Protocol-Version: 2024-11-05",
                 "-d", body,
             ],
             capture_output=True, text=True,
@@ -138,6 +139,8 @@ class Visit:
         card = None
         liked = None
         header = ""
+        confirm = None
+        yes_box = None
         for node in self.tree().iter("node"):
             bounds = node.attrib.get("bounds", "")
             if "[-" in bounds or bounds.count("[") < 2:
@@ -159,6 +162,10 @@ class Visit:
             if name == "" and len(parts) == 2 and parts[1].isdigit() and len(text) < 28 and x1 < self.width * 0.7 and y1 < self.height * 0.85:
                 name = text
             low = label.lower()
+            if confirm is None and low == "not interested":
+                confirm = (x1, y1, x2, y2)
+            if yes_box is None and low == "yes":
+                yes_box = (x1, y1, x2, y2)
             if close is None and low in ("close", "закрыть"):
                 close = ((x1 + x2) // 2, (y1 + y2) // 2)
             if dismiss is None and "dismiss" in low:
@@ -195,6 +202,13 @@ class Visit:
             kind = "hard"
         elif offer:
             kind = "offer"
+        elif "not interested?" in blob and confirm:
+            kind = "confirm"
+        elif "interested?" in blob and "not interested?" not in blob and yes_box:
+            kind = "confirm"
+            confirm = yes_box
+        elif "little glitch" in blob or "restarting the app" in blob:
+            kind = "glitch"
         elif photo or header == "people":
             kind = "feed"
         elif header == "liked you":
@@ -208,8 +222,22 @@ class Visit:
             "kind": kind, "person": person, "close": close, "dismiss": dismiss,
             "extras": extras, "people_tab": people_tab, "bumble": bumble,
             "card": card, "liked": liked, "labels": labels, "blob": blob,
-            "reason": reason,
+            "reason": reason, "confirm": confirm,
         }
+
+    def confirm_pass(self, state):
+        box = state.get("confirm")
+        if not box:
+            return state
+        x1, y1, x2, y2 = box
+        if x2 <= x1 or y2 <= y1 or y1 >= 3070:
+            return state
+        x = self.rng.randint(x1, x2 - 1)
+        y = self.rng.randint(y1, min(y2, 3070) - 1)
+        print("YES" if "interested?" in (state.get("blob") or "") and "not interested?" not in (state.get("blob") or "") else "NOT INTERESTED", flush=True)
+        self.tap(x, y)
+        time.sleep(self.rng.uniform(0.9, 1.6))
+        return self.read()
 
     def tap(self, x, y):
         self.shell(f"input tap {int(x)} {int(y)}")
@@ -602,6 +630,8 @@ def main():
         want_like = i in likes_at
         direction = 1 if want_like else -1
         state = visit.ensure_feed(visit.read())
+        if state["kind"] == "confirm":
+            state = visit.ensure_feed(visit.confirm_pass(state))
         if state["kind"] == "hard":
             print("HARD", state["reason"], flush=True)
             report(looks, likes, dislikes, 1, state["reason"])
@@ -633,6 +663,8 @@ def main():
             visit.flick(direction, style)
             time.sleep(1.15)
             now = visit.dismiss_offer(visit.read())
+            if now["kind"] == "confirm":
+                now = visit.dismiss_offer(visit.confirm_pass(now))
             if now["kind"] == "hard":
                 print("HARD", now["reason"], flush=True)
                 report(looks, likes, dislikes, 1, now["reason"])
